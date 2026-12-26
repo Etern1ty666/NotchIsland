@@ -11,6 +11,11 @@ enum WhatsNew {
     }
 
     static let releases: [Release] = [
+        Release(version: "1.30", items: [
+            "У острова появился размытый фон, а кнопки стали крупнее. Настройки теперь слева, рядом со статистикой.",
+            "Остров плавнее открывается повторно, особенно при большой истории буфера обмена.",
+            "Таймер «Не спать» проверяет оставшееся время после сна и разблокировки и больше не зависает на нуле.",
+        ]),
         Release(version: "1.29", items: [
             "После обновления внизу острова — «Что нового»: клик открывает список изменений, крестик прячет",
             "Выбранные записи: действия с ними — вверху острова вместо вкладок, внизу — сколько выбрано",
@@ -88,7 +93,7 @@ struct WhatsNewView: View {
                                 Circle().fill(WhatsNew.accent).frame(width: 5, height: 5).padding(.top, 6)
                                 Text(L(item))
                                     .font(.system(size: 12))
-                                    .foregroundStyle(Color.white.opacity(0.85))
+                                    .foregroundStyle(Color.primary.opacity(0.85))
                                     .fixedSize(horizontal: false, vertical: true)
                             }
                         }

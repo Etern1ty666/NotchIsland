@@ -26,7 +26,7 @@ struct StatsTab: View {
                     if let d = usage.updatedAt {
                         Text(L("обновлено %@", agoText(d)))
                             .font(.system(size: 10))
-                            .foregroundStyle(Color.white.opacity(0.35))
+                            .foregroundStyle(Color.primary.opacity(0.35))
                     }
                     RefreshButton(busy: usage.fetching) { usage.refresh() }
                         .padding(.vertical, -3)   // строка не выше обычного заголовка

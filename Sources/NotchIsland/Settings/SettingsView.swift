@@ -40,7 +40,7 @@ struct SettingsView: View {
                 }
 
                 section("Экран", icon: "display")
-                SettingsRow(icon: "zzz", iconColor: awake.active ? Theme.awake : Color.white.opacity(0.5),
+                SettingsRow(icon: "zzz", iconColor: awake.active ? Theme.awake : Color.primary.opacity(0.5),
                             title: KeepAwake.title, help: awake.active ? awake.statusText : nil) {
                     SegmentPicker(options: awakeOptions, selection: awakeSelection)
                 }
@@ -191,9 +191,9 @@ struct SettingsView: View {
         return usage.loggedIn ? "checkmark.circle.fill" : "person.crop.circle.badge.questionmark"
     }
     var loginColor: Color {
-        if !usage.accountEnabled { return Color.white.opacity(0.5) }
+        if !usage.accountEnabled { return Color.primary.opacity(0.5) }
         if usage.authLost { return Theme.critical }
-        return usage.loggedIn ? Theme.ok : Color.white.opacity(0.5)
+        return usage.loggedIn ? Theme.ok : Color.primary.opacity(0.5)
     }
 }
 
@@ -201,7 +201,7 @@ struct SettingsView: View {
 /// Состояние (вход выполнен, ошибка) — в подсказке при наведении
 struct SettingsRow<Accessory: View>: View {
     let icon: String
-    var iconColor = Color.white.opacity(0.5)
+    var iconColor = Color.primary.opacity(0.5)
     let title: String
     var help: String?
     @ViewBuilder let accessory: () -> Accessory
@@ -229,33 +229,22 @@ struct MenuBarToggle: View {
     /// Место в строке меню справа — маленьким номером после названия
     var place: Int? = nil
     let action: () -> Void
-    @State private var hover = false
-
     var body: some View {
         Button(action: action) {
             HStack(spacing: 6) {
-                Image(systemName: icon).font(.system(size: 11, weight: .semibold)).frame(width: 14)
-                Text(L(title)).font(.system(size: 11, weight: .semibold)).lineLimit(1)
+                Image(systemName: icon)
+                Text(L(title)).lineLimit(1)
                 if let place {
-                    Text("\(place)")
-                        .font(.system(size: 9, weight: .bold).monospacedDigit())
-                        .foregroundStyle(Color.white.opacity(0.4))
-                        .baselineOffset(4)
-                        .fixedSize()
+                    Text("\(place)").font(.caption2.monospacedDigit()).foregroundStyle(.secondary)
                 }
             }
-            .foregroundStyle(Color.white.opacity(isOn ? 1 : (hover ? 0.7 : 0.4)))
+            .font(.system(size: 11, weight: .semibold))
             .frame(maxWidth: .infinity)
-            .frame(height: 32)
-            .background(RoundedRectangle(cornerRadius: 8, style: .continuous)
-                .fill(Color.white.opacity(isOn ? 0.16 : (hover ? 0.1 : 0.06))))
-            .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous)
-                .strokeBorder(Color.white.opacity(isOn ? 0.18 : 0), lineWidth: 1))
-            .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
         }
-        .buttonStyle(.plain)
-        .onHover { hover = $0 }
-        .help(isOn ? L("Показывается в строке меню. Нажатие — спрятать") : L("Нажатие — показывать в строке меню левее остальных"))
+        .islandButton(prominent: isOn)
+        .accessibilityValue(isOn ? L("Вкл") : L("Выкл"))
         .accessibilityAddTraits(isOn ? .isSelected : [])
+        .controlSize(.small)
+        .help(isOn ? L("Показывается в строке меню. Нажатие — спрятать") : L("Нажатие — показывать в строке меню левее остальных"))
     }
 }

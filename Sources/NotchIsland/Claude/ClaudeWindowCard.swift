@@ -27,7 +27,7 @@ struct ClaudeWindowCard: View {
         CardLayout(icon: "sparkles", title: widget.title, color: claudeColor(window),
                    gauge: .bar(spent), detail: detail, pinned: pinned, onPin: onPin, onTap: onTap) {
             if let window {
-                Text("\(percentText(window.spent, size: 20, warn: false, color: claudeNumberColor(window)))\(Text(" " + L("израсходовано")).font(.system(size: 11, weight: .medium)).foregroundColor(.white.opacity(0.45)))")
+                Text("\(percentText(window.spent, size: 20, warn: false, color: claudeNumberColor(window)))\(Text(" " + L("израсходовано")).font(.system(size: 11, weight: .medium)).foregroundColor(Color.primary.opacity(0.45)))")
             } else {
                 valueText("—")
             }

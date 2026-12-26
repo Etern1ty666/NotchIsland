@@ -16,6 +16,38 @@ final class KeepAwake: NSObject, ObservableObject {
     private var assertionID: IOPMAssertionID = 0
     private var timer: Timer?
 
+    @Published private(set) var countdown = ""
+
+    override init() {
+        super.init()
+        let center = NSWorkspace.shared.notificationCenter
+        for name in [NSWorkspace.didWakeNotification, NSWorkspace.screensDidWakeNotification,
+                     NSWorkspace.sessionDidBecomeActiveNotification] {
+            center.addObserver(self, selector: #selector(refresh), name: name, object: nil)
+        }
+        DistributedNotificationCenter.default().addObserver(self, selector: #selector(refresh),
+            name: Notification.Name("com.apple.screenIsUnlocked"), object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(refresh),
+            name: .NSSystemClockDidChange, object: nil)
+    }
+
+    deinit {
+        timer?.invalidate()
+        if active { IOPMAssertionRelease(assertionID) }
+        DistributedNotificationCenter.default().removeObserver(self)
+    }
+
+    @objc private func refresh(_ notification: Notification) {
+        DispatchQueue.main.async { [weak self] in self?.update() }
+    }
+
+    func update(now: Date = Date()) {
+        guard active, let until else { return }
+        guard until > now else { disable(); return }
+        let value = Self.shortRemaining(until: until, now: now)
+        if countdown != value { countdown = value }
+    }
+
     func enable(minutes: Int?) {
         if !active {
             let result = IOPMAssertionCreateWithName(
@@ -28,16 +60,17 @@ final class KeepAwake: NSObject, ObservableObject {
         // повторный выбор срока просто перезапускает отсчёт
         timer?.invalidate()
         timer = nil
-        if let minutes {
-            let end = Date().addingTimeInterval(TimeInterval(minutes * 60))
-            let t = Timer(fire: end, interval: 0, repeats: false) { [weak self] _ in self?.disable() }
+        until = minutes.map { Date().addingTimeInterval(TimeInterval($0) * 60) }
+        active = true
+        if until != nil {
+            // Повторная проверка также страхует пропущенное уведомление пробуждения.
+            let t = Timer(timeInterval: 1, repeats: true) { [weak self] _ in self?.update() }
             RunLoop.main.add(t, forMode: .common)
             timer = t
-            until = end
+            update()
         } else {
-            until = nil
+            countdown = ""
         }
-        active = true
     }
 
     func disable() {
@@ -46,6 +79,7 @@ final class KeepAwake: NSObject, ObservableObject {
         guard active else { return }
         IOPMAssertionRelease(assertionID)
         assertionID = 0
+        countdown = ""
         chosen = nil
         until = nil
         active = false
@@ -54,11 +88,10 @@ final class KeepAwake: NSObject, ObservableObject {
     /// Название режима — в меню и подсказках
     static var title: String { L("Держать экран включенным") }
 
-    /// «Экран не гаснет ещё 1 ч 12 мин»; без срока — просто название режима
     var statusText: String {
-        guard active, let until else { return Self.title }
-        let m = max(1, Int((until.timeIntervalSinceNow / 60).rounded(.up)))
-        return L("Экран не гаснет ещё %@", formatMinutes(m))
+        guard active else { return Self.title }
+        guard let until else { return Self.title + " · " + L("Пока не выключите") }
+        return L("Экран не гаснет до %@", until.formatted(date: .omitted, time: .shortened))
     }
 
     /// «Ещё 25 мин · до 14:30», «Пока не выключите» — в меню значка zzz
@@ -72,7 +105,8 @@ final class KeepAwake: NSObject, ObservableObject {
     /// Сколько осталось — одной единицей для строки меню: «3ч», «25м», «40с».
     /// Округляем вверх: «25м» — осталось не больше 25 минут
     static func shortRemaining(until: Date, now: Date = Date()) -> String {
-        let s = max(0, until.timeIntervalSince(now))
+        let s = until.timeIntervalSince(now)
+        guard s > 0 else { return "" }
         if s > 3600 { return "\(Int((s / 3600).rounded(.up)))" + L("ч") }
         if s > 60 { return "\(Int((s / 60).rounded(.up)))" + L("м") }
         return "\(Int(s.rounded(.up)))" + L("с")
@@ -90,8 +124,9 @@ final class KeepAwake: NSObject, ObservableObject {
     /// Пункты меню сроков — в готовое меню. header — с названием режима (у кнопки zzz на острове);
     /// в строке меню — только сроки
     func fill(_ menu: NSMenu, header: Bool) {
+        update()
         if header {
-            let title = NSMenuItem(title: Self.title, action: nil, keyEquivalent: "")
+            let title = NSMenuItem(title: active ? remainingText : Self.title, action: nil, keyEquivalent: "")
             title.isEnabled = false
             menu.addItem(title)
             menu.addItem(.separator())

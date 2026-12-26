@@ -45,7 +45,7 @@ struct UpdateStatus: View {
                 ProgressBar(progress: p).frame(width: 110, height: 6)
                 Text(p.map { "\(Int(($0 * 100).rounded()))%" } ?? L("Скачиваю"))
                     .font(.system(size: 11, weight: .semibold).monospacedDigit())
-                    .foregroundStyle(Color.white.opacity(0.7))
+                    .foregroundStyle(Color.primary.opacity(0.7))
             }
         case .extracting:
             busy("Распаковываю")
@@ -62,8 +62,8 @@ struct UpdateStatus: View {
 
     func busy(_ text: String) -> some View {
         HStack(spacing: 6) {
-            ProgressView().controlSize(.small).scaleEffect(0.7).frame(width: 14, height: 14)
-            Text(L(text)).font(.system(size: 11, weight: .semibold)).foregroundStyle(Color.white.opacity(0.7))
+            GlassActivityIndicator().frame(width: 14, height: 14)
+            Text(L(text)).font(.system(size: 11, weight: .semibold)).foregroundStyle(Color.primary.opacity(0.7))
         }
     }
 }
@@ -75,7 +75,6 @@ struct GreenButton: View {
     let help: String
     var color = Theme.ok
     let action: () -> Void
-    @State private var hover = false
 
     var body: some View {
         Button(action: action) {
@@ -83,14 +82,11 @@ struct GreenButton: View {
                 Image(systemName: icon).font(.system(size: 12, weight: .bold))
                 Text(L(title)).font(.system(size: 12, weight: .semibold))
             }
-            .foregroundStyle(Color.black.opacity(0.85))
-            .padding(.horizontal, 14)
             .frame(height: 26)
-            .background(Capsule().fill(color.opacity(hover ? 1 : 0.9)))
-            .contentShape(Capsule())
         }
-        .buttonStyle(.plain)
-        .onHover { hover = $0 }
+        .islandButton(prominent: true, tint: color)
+        .tint(color)
+        .controlSize(.small)
         .help(L(help))
         .accessibilityLabel(L(title))
     }
@@ -101,46 +97,54 @@ struct ProgressCapsule: View {
     let title: String
     /// nil — сколько осталось, неизвестно: капсула мягко пульсирует
     let progress: Double?
-    @State private var pulse = false
-
     var body: some View {
-        HStack(spacing: 6) {
-            Text(L(title))
-            if let progress { Text("\(Int((progress * 100).rounded()))%").monospacedDigit() }
-        }
-        .font(.system(size: 12, weight: .semibold))
-        .foregroundStyle(Color.white)
-        .padding(.horizontal, 16)
-        .frame(minWidth: 220)
-        .frame(height: 26)
-        .background {
-            GeometryReader { g in
-                ZStack(alignment: .leading) {
-                    Capsule().fill(Color.white.opacity(0.12))
-                    Capsule().fill(Theme.ok.opacity(progress == nil ? (pulse ? 0.55 : 0.25) : 0.55))
-                        .frame(width: progress.map { max(g.size.height, g.size.width * $0) } ?? g.size.width)
-                }
+        HStack(spacing: 8) {
+            Text(L(title)).font(.system(size: 12, weight: .semibold))
+            if let progress {
+                ProgressBar(progress: progress).frame(width: 80, height: 6)
+                Text(progress, format: .percent.precision(.fractionLength(0))).monospacedDigit()
+            } else {
+                GlassActivityIndicator().frame(width: 16, height: 16)
             }
         }
-        .onAppear {
-            withAnimation(.easeInOut(duration: 0.9).repeatForever(autoreverses: true)) { pulse = true }
-        }
-        .animation(.easeOut(duration: 0.2), value: progress)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 6)
+        .islandGlass(in: Capsule())
     }
 }
 
-/// Тонкая полоска прогресса; без значения — бегущий отрезок
 struct ProgressBar: View {
     let progress: Double?
 
     var body: some View {
-        GeometryReader { g in
-            ZStack(alignment: .leading) {
-                Capsule().fill(Color.white.opacity(0.15))
-                Capsule().fill(Theme.ok)
-                    .frame(width: max(g.size.height, g.size.width * (progress ?? 0.3)))
-            }
+        GeometryReader { geometry in
+            Color.clear
+                .islandGlass(in: Capsule())
+                .overlay(alignment: .leading) {
+                    Capsule()
+                        .fill(Theme.ok.opacity(0.8))
+                        .frame(width: geometry.size.width * min(1, max(0, progress ?? 0.25)))
+                }
         }
-        .animation(.easeOut(duration: 0.2), value: progress)
+        .accessibilityElement(children: .ignore)
+        .accessibilityValue(progress.map { "\(Int(min(1, max(0, $0)) * 100))%" } ?? "")
+    }
+}
+
+struct GlassActivityIndicator: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var rotating = false
+
+    var body: some View {
+        Circle()
+            .trim(from: 0.08, to: 0.8)
+            .stroke(.primary, style: StrokeStyle(lineWidth: 1.5, lineCap: .round))
+            .padding(3)
+            .rotationEffect(.degrees(rotating && !reduceMotion ? 360 : 0))
+            .islandGlass(in: Circle())
+            .animation(reduceMotion ? nil : .linear(duration: 0.9).repeatForever(autoreverses: false),
+                       value: rotating)
+            .onAppear { rotating = true }
+            .accessibilityHidden(true)
     }
 }

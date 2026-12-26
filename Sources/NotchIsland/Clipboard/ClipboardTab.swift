@@ -20,7 +20,12 @@ struct ClipboardTab: View {
                 FadingScrollView {
                     VStack(alignment: .leading, spacing: 14) {
                         if clip.screenshotsDenied { accessBanner }
-                        if !clip.items.isEmpty { clipGrid(clip.items) }
+                        // Монтируем только ближайшие группы карточек большой истории.
+                        LazyVStack(alignment: .leading, spacing: 8) {
+                            ForEach(Array(stride(from: 0, to: clip.items.count, by: 16)), id: \.self) { start in
+                                clipGrid(Array(clip.items.dropFirst(start).prefix(16)))
+                            }
+                        }
                         // подсказки — внизу, под записями
                         if clip.showTips {
                             ClipTips { withAnimation(.easeOut(duration: 0.2)) { clip.showTips = false } }
@@ -52,6 +57,7 @@ struct ClipboardTab: View {
         }
         .animation(.easeOut(duration: 0.2), value: clip.deletion)
         .animation(.easeOut(duration: 0.15), value: clip.selection.isEmpty)
+        .onAppear { clip.clearCopiedMarks() }
         .onChange(of: expanded) { open in
             if open { clip.clearCopiedMarks() }
         }
@@ -70,7 +76,7 @@ struct ClipboardTab: View {
     var emptyState: some View {
         Label(L("Здесь появится всё скопированное"), systemImage: "doc.on.clipboard")
             .font(.system(size: 12, weight: .medium))
-            .foregroundStyle(Color.white.opacity(0.55))
+            .foregroundStyle(Color.primary.opacity(0.55))
             .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
@@ -136,11 +142,10 @@ struct SelectionCount: View {
     var body: some View {
         Text(Self.text(count))
             .font(.system(size: 12, weight: .medium).monospacedDigit())
-            .foregroundStyle(Color.white.opacity(0.9))
+            .foregroundStyle(Color.primary.opacity(0.9))
             .padding(.horizontal, 14)
             .frame(height: 28)
-            .background(Capsule().fill(Color(white: 0.17)))
-            .shadow(color: .black.opacity(0.5), radius: 8, y: 2)
+            .islandGlass(in: Capsule())
     }
 
     /// «1 элемент выбран», «3 элемента выбрано», «21 элемент выбран»
@@ -191,21 +196,17 @@ struct SelectionButton: View {
     let filled: Bool
     let help: String
     let action: () -> Void
-    @State private var hover = false
 
     var body: some View {
         Button(action: action) {
             Label(L(title), systemImage: icon)
                 .font(.system(size: 12, weight: .semibold))
-                .foregroundStyle(filled ? Color.white : Theme.danger)
-                .padding(.horizontal, 12)
+                .foregroundStyle(filled ? Color.primary : Theme.danger)
                 .frame(height: 26)
-                .background(Capsule().fill(filled ? Theme.selection.opacity(hover ? 1 : 0.85)
-                                                  : Color.white.opacity(hover ? 0.16 : 0.08)))
-                .contentShape(Capsule())
         }
-        .buttonStyle(.plain)
-        .onHover { hover = $0 }
+        .islandButton(prominent: filled)
+        .tint(filled ? Theme.selection : Theme.danger)
+        .controlSize(.small)
         .help(L(help))
     }
 }
@@ -214,33 +215,26 @@ struct SelectionButton: View {
 struct UndoToast: View {
     let text: String
     let action: () -> Void
-    @State private var hover = false
 
     var body: some View {
         HStack(spacing: 10) {
             Image(systemName: "trash")
                 .font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(Color.white.opacity(0.6))
+                .foregroundStyle(Color.primary.opacity(0.6))
             Text(text)
                 .font(.system(size: 12, weight: .medium))
-                .foregroundStyle(Color.white.opacity(0.85))
+                .foregroundStyle(Color.primary.opacity(0.85))
             Button(action: action) {
                 Label(L("Вернуть"), systemImage: "arrow.uturn.backward")
                     .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(Color.black.opacity(0.85))
-                    .padding(.horizontal, 10)
                     .frame(height: 22)
-                    .background(Capsule().fill(Color.white.opacity(hover ? 1 : 0.88)))
-                    .contentShape(Capsule())
             }
-            .buttonStyle(.plain)
-            .onHover { hover = $0 }
+            .islandButton()
+            .controlSize(.small)
         }
         .padding(.leading, 12)
         .padding(.trailing, 4)
         .frame(height: 30)
-        .background(Capsule().fill(Color(white: 0.17)))
-        .overlay(Capsule().strokeBorder(Color.white.opacity(0.1), lineWidth: 1))
-        .shadow(color: .black.opacity(0.5), radius: 8, y: 2)
+        .islandGlass(in: Capsule())
     }
 }

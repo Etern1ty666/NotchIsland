@@ -265,14 +265,12 @@ struct MenuBarAwake: View {
             // черта прорезает буквы насквозь — под ней видна подложка или строка меню
             SleepIcon(slashed: true, size: 11)
             // выбран срок — рядом обратный отсчёт; ширина под две цифры, чтобы соседи не прыгали
-            if let until = awake.until {
-                TimelineView(.periodic(from: .now, by: 1)) { context in
-                    ZStack(alignment: .leading) {
-                        ForEach(["88" + L("ч"), "88" + L("м"), "88" + L("с")], id: \.self) { Text($0).hidden() }
-                        Text(KeepAwake.shortRemaining(until: until, now: context.date))
-                    }
-                    .font(.system(size: 11, weight: .semibold, design: .rounded).monospacedDigit())
+            if awake.until != nil {
+                ZStack(alignment: .leading) {
+                    ForEach(["88" + L("ч"), "88" + L("м"), "88" + L("с")], id: \.self) { Text($0).hidden() }
+                    Text(awake.countdown)
                 }
+                .font(.system(size: 11, weight: .semibold, design: .rounded).monospacedDigit())
             }
         }
         .foregroundStyle(Theme.awake)

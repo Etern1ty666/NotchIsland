@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct IslandView: View {
+    @State private var retainContent = false
     @ObservedObject var state: IslandState
     @ObservedObject var clip: ClipboardStore
     @ObservedObject var awake: KeepAwake
@@ -10,7 +11,6 @@ struct IslandView: View {
     let usage: ClaudeUsage
     let updater: Updater
 
-    @Namespace private var tabNS
 
     var body: some View {
         let ex = state.expanded
@@ -27,21 +27,36 @@ struct IslandView: View {
         let shape = IslandShape(top: flare, bottom: ex ? 24 : (peek ? 12 : 10))
 
         ZStack(alignment: .top) {
-            // тень — только у фона, отдельным слоем: иначе любая подсветка внутри заставляла
-            // пересчитывать размытую тень всего острова, и наведение подтормаживало
-            shape.fill(Color.black)
-                .shadow(color: Color.black.opacity(ex ? 0.45 : 0), radius: 14, y: 6)
-            // содержимое при сворачивании гаснет быстрее формы — не сплющивается
-            panelContent
-                .frame(width: Metrics.expanded.width, height: state.expandedHeight, alignment: .top)
-                .opacity(ex ? 1 : 0)
-                .scaleEffect(ex ? 1 : 0.94, anchor: .top)
-                .animation(ex ? Metrics.spring : .easeOut(duration: 0.15), value: ex)
-                .allowsHitTesting(ex)
-                .frame(width: bodyW + 2 * flare, height: h, alignment: .top)
-                .clipShape(shape)
+            // При развороте анимации повторно используем уже собранные карточки.
+            if ex || peek || retainContent {
+                panelContent
+                    .frame(width: Metrics.expanded.width, height: state.expandedHeight, alignment: .top)
+                    .opacity(ex ? 1 : 0)
+                    .allowsHitTesting(ex)
+                    .accessibilityHidden(!ex)
+                    .animation(.easeOut(duration: 0.15), value: ex)
+                    .transition(.opacity)
+            }
         }
-        .frame(width: bodyW + 2 * flare, height: h)
+        .frame(width: bodyW + 2 * flare, height: h, alignment: .top)
+        .clipShape(shape)
+        .background {
+            IslandBackdrop()
+                .clipShape(shape)
+                .overlay(shape.stroke(.primary.opacity(0.12), lineWidth: 0.5))
+                .shadow(color: .black.opacity(0.22), radius: 12, y: 6)
+                .allowsHitTesting(false)
+                .opacity(ex || peek ? 1 : 0)
+        }
+        .task(id: ex) {
+            if ex {
+                retainContent = true
+            } else if retainContent {
+                try? await Task.sleep(nanoseconds: 1_500_000_000)
+                guard !Task.isCancelled, !state.expanded else { return }
+                retainContent = false
+            }
+        }
         // новому пользователю: зелёная линия по краю острова, пока его не раскроют впервые.
         // Под островом (видна только снаружи, поверх содержимого не ложится) и исчезает сразу,
         // без затухания, — пока остров раскрывается, её уже нет
@@ -52,18 +67,19 @@ struct IslandView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             .ignoresSafeArea()
-            .foregroundStyle(.white)
-            .environment(\.colorScheme, .dark)
+            .foregroundStyle(.primary)
+            // A nonactivating panel must still render enabled, active glass controls.
+            .environment(\.appearsActive, true)
             // SwiftUI-анимация прерываема: при смене состояния она идёт от текущего значения
-            .animation(ex ? Metrics.spring : Metrics.collapse, value: ex)
-            // пока курсор ждёт на вырезе, остров плавно подрастает ровно за время задержки
-            .animation(peek ? (state.hidden ? Metrics.hiddenPeekPop : .easeOut(duration: Metrics.hoverDelay))
-                       : Metrics.collapse, value: peek)
+            // Переход из peek в expanded меняет оба флага за один кадр.
+            .animation(ex ? Metrics.spring : peek
+                       ? (state.hidden ? Metrics.hiddenPeekPop : .easeOut(duration: Metrics.hoverDelay))
+                       : Metrics.collapse, value: ex ? 2 : peek ? 1 : 0)
     }
 
     var panelContent: some View {
         VStack(spacing: 0) {
-            topBar
+            IslandGlassControls { topBar }
             Group {
                 if state.showSettings {
                     SettingsView(usage: usage, clip: clip, stats: stats, statsSettings: statsSettings,
@@ -142,10 +158,16 @@ struct IslandView: View {
                 if selecting {
                     SelectionActions(clip: clip, leading: true)
                 } else {
-                    HStack(spacing: 2) {
+                    HStack(spacing: 6) {
                         ForEach(Tab.allCases, id: \.self) { t in
-                            TabButton(tab: t, selected: state.tab == t && !state.showSettings && !state.showWhatsNew,
-                                      ns: tabNS) { select(t) }
+                            TabButton(systemName: t == .clipboard ? "list.clipboard" : "chart.bar.fill",
+                                      title: t.title,
+                                      selected: state.tab == t && !state.showSettings && !state.showWhatsNew) {
+                                select(t)
+                            }
+                        }
+                        TabButton(systemName: "gearshape", title: L("Настройки"), selected: state.showSettings) {
+                            openSettings(!state.showSettings)
                         }
                     }
                 }
@@ -160,18 +182,13 @@ struct IslandView: View {
                 if selecting {
                     SelectionActions(clip: clip, leading: false)
                 } else {
-                    HStack(spacing: 6) {
-                        // «Держать экран включенным»: по клику — меню сроков прямо под кнопкой
-                        GeometryReader { g in
-                            SleepButton(slashed: awake.active, help: awake.statusText) {
-                                state.openMenu?(awake.makeMenu(header: true), g.frame(in: .global))
-                            }
-                        }
-                        .frame(width: 26, height: 26)
-                        CircleIconButton(systemName: "gearshape", help: "Настройки", active: state.showSettings) {
-                            openSettings(!state.showSettings)
+                    // «Держать экран включенным»: по клику — меню сроков прямо под кнопкой
+                    GeometryReader { g in
+                        SleepButton(slashed: awake.active, help: awake.statusText) {
+                            state.openMenu?(awake.makeMenu(header: true), g.frame(in: .global))
                         }
                     }
+                    .frame(width: 116, height: 30)
                 }
             }
             .transition(.opacity)
@@ -179,57 +196,30 @@ struct IslandView: View {
             .frame(width: side, alignment: .trailing)
         }
         .frame(height: state.topBarHeight)
+        .padding(.top, Metrics.topInset)
         .animation(.easeOut(duration: 0.15), value: selecting)
     }
 }
 
-struct TabButton: View {
-    let tab: Tab
+private struct TabButton: View {
+    let systemName: String
+    let title: String
     let selected: Bool
-    let ns: Namespace.ID
     let action: () -> Void
-    @State private var hover = false
 
     var body: some View {
         Button(action: action) {
-            icon
-                .frame(width: 36, height: 26)
-            .background {
-                if selected {
-                    Capsule().fill(Color.white.opacity(0.18)).matchedGeometryEffect(id: "tab", in: ns)
-                } else if hover {
-                    Capsule().fill(Color.white.opacity(0.08))
-                }
-            }
-            .foregroundStyle(selected ? Color.white : Color.white.opacity(hover ? 0.9 : 0.55))
-            .contentShape(Capsule())
+            Image(systemName: systemName)
+                .symbolRenderingMode(.monochrome)
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundStyle(Color.primary)
+                .frame(width: 26, height: 18)
         }
-        .buttonStyle(.plain)
-        .onHover { hover = $0 }
-        .help(tab.title)
-        .accessibilityLabel(tab.title)
-    }
-
-    @ViewBuilder var icon: some View {
-        switch tab {
-        case .clipboard: Image(systemName: "list.clipboard").font(.system(size: 12, weight: .semibold))
-        case .stats: BarsIcon().frame(width: 12, height: 11)
-        }
-    }
-}
-
-/// Значок статистики: три столбика — средний, высокий, низкий
-struct BarsIcon: Shape {
-    func path(in rect: CGRect) -> Path {
-        let gap = rect.width * 0.14
-        let w = (rect.width - 2 * gap) / 3
-        var p = Path()
-        for (i, h) in [0.62, 1.0, 0.36].enumerated() {
-            let height = rect.height * h
-            let bar = CGRect(x: rect.minX + CGFloat(i) * (w + gap), y: rect.maxY - height, width: w, height: height)
-            p.addRoundedRect(in: bar, cornerSize: CGSize(width: w / 2, height: w / 2), style: .continuous)
-        }
-        return p
+        .islandButton(prominent: selected)
+        .controlSize(.regular)
+        .help(title)
+        .accessibilityLabel(title)
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }
 
@@ -249,4 +239,17 @@ struct HintGlow: View {
                 withAnimation(.easeInOut(duration: 1.1).repeatForever(autoreverses: true)) { pulse = true }
             }
     }
+}
+
+/// Материал всплывающей панели размывает содержимое других окон за NSPanel.
+private struct IslandBackdrop: NSViewRepresentable {
+    func makeNSView(context: Context) -> NSVisualEffectView {
+        let view = NSVisualEffectView()
+        view.blendingMode = .behindWindow
+        view.material = .popover
+        view.state = .active
+        return view
+    }
+
+    func updateNSView(_ view: NSVisualEffectView, context: Context) {}
 }

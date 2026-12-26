@@ -13,6 +13,7 @@ final class IslandController: NSObject {
     let keyPanel: KeyPanel
     private var selectionWatch: AnyCancellable?
     private(set) var screen: NSScreen
+    private var refreshWork: DispatchWorkItem?
     private var expandWork: DispatchWorkItem?
     private var collapseWork: DispatchWorkItem?
     /// Открыто выпадающее меню — курсор может уйти за край острова, сворачивать нельзя
@@ -75,6 +76,14 @@ final class IslandController: NSObject {
         layout()
         hitPanel.orderFrontRegardless()
         panel.orderFrontRegardless()
+
+        // A stable development preview also lets accessibility tools inspect the
+        // visible panel rather than the transparent hover-capture window.
+        if CommandLine.arguments.contains("--dev"), CommandLine.arguments.contains("--preview") {
+            expand()
+            holdOpen = true
+            hitPanel.orderOut(nil)
+        }
 
         state.openMenu = { [weak self] menu, r in self?.showMenu(menu, below: r) }
 
@@ -294,8 +303,7 @@ final class IslandController: NSObject {
     /// Ждём курсор до 10 секунд
     func showSettings(at anchor: String? = nil) {
         state.settingsAnchor = anchor
-        state.showSettings = true
-        expand()
+        expand(settings: true)
         holdOpen = true
         DispatchQueue.main.asyncAfter(deadline: .now() + 10) { [weak self] in
             guard let self, self.holdOpen else { return }
@@ -304,15 +312,29 @@ final class IslandController: NSObject {
         }
     }
 
-    func expand() {
+    func expand(settings: Bool = false) {
         cancelExpand()
         collapseWork?.cancel()
         collapseWork = nil
+        if settings {
+            state.showSettings = true
+            state.showWhatsNew = false
+        }
         guard !state.expanded else { return }
+        // Сброс до открытия, даже если предыдущая анимация ещё не закончилась.
+        if !settings { state.showSettings = false }
+        state.showWhatsNew = false
+        if state.whatsNewBar == .closed { state.whatsNewBar = .none }
         Localizer.shared.refresh()
         // остров всегда открывается на буфере; заодно подхватываем свежие скриншоты
         state.tab = .clipboard
-        clip.scanScreenshots()
+        // Сканирование диска не должно задерживать первый кадр.
+        let refresh = DispatchWorkItem { [weak self] in
+            guard let self, self.state.expanded else { return }
+            self.clip.scanScreenshots()
+        }
+        refreshWork = refresh
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4, execute: refresh)
         panel.ignoresMouseEvents = false
         hitPanel.ignoresMouseEvents = true
         state.expanded = true
@@ -326,17 +348,11 @@ final class IslandController: NSObject {
         collapseWork?.cancel()
         collapseWork = nil
         guard state.expanded else { return }
+        refreshWork?.cancel()
+        refreshWork = nil
         state.expanded = false
         clip.clearSelection()
         panel.ignoresMouseEvents = true
         hitPanel.ignoresMouseEvents = false
-        // при следующем раскрытии — снова вкладки, а спрятанная «Что нового» отдаёт свою высоту;
-        // меняем, когда содержимое уже погасло
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in
-            guard let self, !self.state.expanded else { return }
-            self.state.showSettings = false
-            self.state.showWhatsNew = false
-            if self.state.whatsNewBar == .closed { self.state.whatsNewBar = .none }
-        }
     }
 }

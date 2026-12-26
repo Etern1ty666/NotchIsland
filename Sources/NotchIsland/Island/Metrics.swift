@@ -5,11 +5,12 @@ enum Metrics {
     static let expanded = CGSize(width: 640, height: 280)
     /// Высота зависит от вкладки: в буфере ровно три ряда текста (или ряд с картинкой и два ряда текста),
     /// в статистике целиком видна «Система» и выглядывает верх карточек Claude — видно, что ниже есть ещё
-    static let clipboardHeight: CGFloat = 280
+    static let clipboardHeight: CGFloat = 320
     static let statsHeight: CGFloat = 372
     /// Полоса с зелёной кнопкой «Обновить» (или с «Что нового») внизу — остров на неё подрастает, вкладки не сжимаются
     static let updateBarHeight: CGFloat = 38
-    static let maxHeight = max(expanded.height, clipboardHeight, statsHeight) + updateBarHeight
+    static let topInset: CGFloat = 8
+    static let maxHeight = topInset + max(expanded.height, clipboardHeight, statsHeight) + updateBarHeight
     /// Вогнутые скругления сверху, которыми раскрытый остров переходит в край экрана
     static let flareExpanded: CGFloat = 10
     static let flarePeek: CGFloat = 6

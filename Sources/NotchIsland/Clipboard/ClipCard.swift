@@ -13,7 +13,7 @@ struct Thumb: View {
     @State private var img: NSImage?
 
     var body: some View {
-        Color.white.opacity(0.07)
+        Color.primary.opacity(0.07)
             .overlay {
                 if let img { Image(nsImage: img).resizable().scaledToFill() }
             }
@@ -59,20 +59,12 @@ struct ClipActionButton: View {
     let help: String
     var onImage = false
     let action: () -> Void
-    @State private var hover = false
-
     var body: some View {
         Button(action: action) {
-            Image(systemName: systemName)
-                .font(.system(size: 9, weight: .bold))
-                .foregroundStyle(Color.white.opacity(hover ? 1 : 0.8))
-                .frame(width: 22, height: 22)
-                .background(Circle().fill(onImage ? Color.black.opacity(hover ? 0.85 : 0.65)
-                                                  : Color.white.opacity(hover ? 0.24 : 0.14)))
-                .contentShape(Circle())
+            Image(systemName: systemName).font(.system(size: 9, weight: .bold))
         }
-        .buttonStyle(.plain)
-        .onHover { hover = $0 }
+        .islandButton(circular: true)
+        .controlSize(.mini)
         .help(L(help))
         .accessibilityLabel(L(help))
     }
@@ -102,11 +94,14 @@ struct ClipCard: View {
     @State private var hover = false
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: 20, style: .continuous)
         Group {
-            if let url = item.imageURL { visual(url) } else { plain }
+            if let url = item.imageURL {
+                visual(url).clipShape(shape)
+            } else {
+                plain
+            }
         }
-        .clipShape(shape)
         .overlay {
             if selected {
                 // на картинке рамку отделяет от снимка тёмная линия: иначе на синем она теряется
@@ -115,7 +110,7 @@ struct ClipCard: View {
                     shape.strokeBorder(Theme.selection, lineWidth: 2)
                 }
             } else {
-                shape.strokeBorder(Color.white.opacity(item.isVisual && hover ? 0.45 : 0), lineWidth: 1)
+                shape.strokeBorder(Color.primary.opacity(item.isVisual && hover ? 0.45 : 0), lineWidth: 1)
             }
         }
         .saturation(dimmed ? 0 : 1)
@@ -136,10 +131,10 @@ struct ClipCard: View {
     func selectionBadge(_ n: Int) -> some View {
         Text("\(n)")
             .font(.system(size: 11, weight: .bold, design: .rounded).monospacedDigit())
-            .foregroundStyle(Color.white)
+            .foregroundStyle(Color.primary)
             .padding(.horizontal, n > 9 ? 4 : 0)
             .frame(minWidth: 18, minHeight: 18)
-            .background(Capsule().fill(Theme.selection))
+            .islandGlass(in: Capsule(), tint: Theme.selection.opacity(0.3))
             .fixedSize()
     }
 
@@ -155,16 +150,17 @@ struct ClipCard: View {
     var showActions: Bool { hover && !copied }
 
     @ViewBuilder func actions(onImage: Bool) -> some View {
-        HStack(spacing: 4) {
-            if item.kind == .files || item.kind == .screenshot {
-                ClipActionButton(systemName: "folder", help: "Показать в Finder", onImage: onImage) {
-                    NSWorkspace.shared.activateFileViewerSelecting(item.urls)
+        // Avoid allocating glass controls for every off-screen or unhovered card.
+        if showActions {
+            HStack(spacing: 4) {
+                if item.kind == .files || item.kind == .screenshot {
+                    ClipActionButton(systemName: "folder", help: "Показать в Finder", onImage: onImage) {
+                        NSWorkspace.shared.activateFileViewerSelecting(item.urls)
+                    }
                 }
+                ClipActionButton(systemName: "xmark", help: "Удалить из истории", onImage: onImage, action: onDelete)
             }
-            ClipActionButton(systemName: "xmark", help: "Удалить из истории", onImage: onImage, action: onDelete)
         }
-        .opacity(showActions ? 1 : 0)
-        .allowsHitTesting(showActions)
     }
 
     /// Когда скопировали
@@ -179,7 +175,7 @@ struct ClipCard: View {
             if item.isLink || item.kind == .files {
                 Image(systemName: item.isLink ? "link" : (item.urls.count > 1 ? "doc.on.doc" : "doc"))
                     .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(Color.white.opacity(0.45))
+                    .foregroundStyle(Color.primary.opacity(0.45))
             }
             VStack(alignment: .leading, spacing: 1) {
                 Text(item.preview)
@@ -190,52 +186,43 @@ struct ClipCard: View {
                 if item.kind == .files && item.urls.count > 1 {
                     Text(countText(item.urls.count, ru: ("файл", "файла", "файлов"), en: ("file", "files")))
                         .font(.system(size: 10))
-                        .foregroundStyle(Color.white.opacity(0.45))
+                        .foregroundStyle(Color.primary.opacity(0.45))
                 }
             }
             // номер встаёт на место времени: ширина карточки не меняется, соседи не прыгают
             timeLabel
-                .foregroundStyle(Color.white.opacity(0.4))
+                .frame(minWidth: 48)
+                .padding(.leading, 4)
+                .layoutPriority(1)
+                .foregroundStyle(Color.primary.opacity(0.4))
                 .opacity(hover || copied || selected ? 0 : 1)
                 .overlay(alignment: .trailing) {
                     if let selection, selected { selectionBadge(selection).opacity(hover ? 0 : 1) }
                 }
+                .overlay(alignment: .trailing) { actions(onImage: false) }
         }
         .padding(.leading, 10)
         .padding(.trailing, 8)
         .padding(.vertical, 8)
         // не уже, чем нужно кнопкам при наведении, и не ниже одной строки с запасом
         .frame(minWidth: 100, minHeight: 44, alignment: .leading)
-        .background(cardColor)
-        // кнопки и «Скопировано» — поверх конца текста, а не в зарезервированном под них месте:
-        // так тексту остаётся вся ширина карточки
+        .cardBackground(cardColor)
         .overlay(alignment: .trailing) {
-            // подложка ровно под то, что видно: в короткой карточке не закрывает текст целиком
-            Group {
-                if copied {
-                    Text(L("Скопировано"))
-                        .font(.system(size: 10, weight: .semibold))
-                        .foregroundStyle(Color.green)
-                        .fixedSize()
-                } else {
-                    actions(onImage: false)
-                }
+            if copied {
+                Label(L("Скопировано"), systemImage: "checkmark.circle.fill")
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(Theme.ok)
+                    .padding(6)
+                    .islandGlass(in: Capsule())
+                    .padding(.trailing, 4)
             }
-            .padding(.leading, 24)
-            .padding(.trailing, 8)
-            .frame(maxHeight: .infinity)
-            .background(LinearGradient(stops: [.init(color: cardColor.opacity(0), location: 0),
-                                               .init(color: cardColor, location: 0.25)],
-                                       startPoint: .leading, endPoint: .trailing))
-            .opacity(hover || copied ? 1 : 0)
         }
     }
 
-    /// Непрозрачный цвет карточки (остров чёрный): им же подложены кнопки поверх текста
-    var cardColor: Color {
-        if copied { return Color(red: 0.04, green: 0.16, blue: 0.07) }
-        if selected { return hover ? Color(red: 0.09, green: 0.2, blue: 0.36) : Color(red: 0.06, green: 0.15, blue: 0.29) }
-        return Color(white: hover ? 0.14 : 0.07)
+    var cardColor: Color? {
+        if copied { return Theme.ok.opacity(0.14) }
+        if selected { return Theme.selection.opacity(0.18) }
+        return nil
     }
 
     /// «✓ Скопировано» поверх картинки — на тёмной подложке, чтобы читалось и на светлом снимке.
@@ -250,7 +237,7 @@ struct ClipCard: View {
             }
             .padding(.horizontal, 8)
             .frame(height: 22)
-            .background(Capsule().fill(Color.black.opacity(0.75)))
+            .islandGlass(in: Capsule())
             // узкая — затемнена сильнее целиком: ширина вся под слово
             VStack(spacing: 4) {
                 icon.font(.system(size: 18, weight: .semibold))
@@ -259,7 +246,7 @@ struct ClipCard: View {
             }
             .padding(.horizontal, 2)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(Color.black.opacity(0.4))
+            .islandGlass(in: RoundedRectangle(cornerRadius: 20))
         }
         .foregroundStyle(Color.green)
     }
@@ -276,7 +263,7 @@ struct ClipCard: View {
                     .font(.system(size: 10, weight: .semibold))
                     .padding(.horizontal, 6)
                     .padding(.vertical, 2)
-                    .background(Capsule().fill(Color.black.opacity(0.6)))
+                    .islandGlass(in: Capsule())
                     .padding(5)
                     .opacity(copied || (showActions && width < 150) ? 0 : 1)
             }

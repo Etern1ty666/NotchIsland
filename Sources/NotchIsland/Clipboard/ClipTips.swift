@@ -27,10 +27,10 @@ struct ClipTips: View {
                             .font(.system(size: 11, weight: .semibold))
                             .foregroundStyle(Self.accent)
                             .frame(width: 26, height: 26)
-                            .background(Circle().fill(Self.accent.opacity(0.18)))
+                            .islandGlass(in: Circle(), tint: Self.accent.opacity(0.18))
                         Text(tip.text)
                             .font(.system(size: 12))
-                            .foregroundStyle(Color.white.opacity(0.8))
+                            .foregroundStyle(Color.primary.opacity(0.8))
                             .fixedSize(horizontal: false, vertical: true)
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }

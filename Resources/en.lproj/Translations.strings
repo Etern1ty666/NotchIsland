@@ -206,3 +206,8 @@
 "Выключено" = "Off";
 "Пока не выключите" = "Until you turn it off";
 "Ещё %@ · до %@" = "%@ left · until %@";
+"Не спать" = "Don’t sleep";
+"Экран не гаснет до %@" = "Display stays awake until %@";
+"У острова появился размытый фон, а кнопки стали крупнее. Настройки теперь слева, рядом со статистикой." = "The island now has a blurred background and larger buttons. Settings moved to the left, next to Stats.";
+"Остров плавнее открывается повторно, особенно при большой истории буфера обмена." = "The island reopens more smoothly, especially with a long clipboard history.";
+"Таймер «Не спать» проверяет оставшееся время после сна и разблокировки и больше не зависает на нуле." = "The Don’t sleep timer checks the remaining time after wake or unlock and no longer gets stuck at zero.";

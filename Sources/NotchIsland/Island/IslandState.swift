@@ -39,7 +39,7 @@ final class IslandState: ObservableObject {
         case .clipboard: tabHeight = Metrics.clipboardHeight
         case .stats: tabHeight = Metrics.statsHeight
         }
-        return tabHeight + (updateBar || whatsNewBar != .none ? Metrics.updateBarHeight : 0)
+        return tabHeight + Metrics.topInset + (updateBar || whatsNewBar != .none ? Metrics.updateBarHeight : 0)
     }
 
     /// Верхняя строка раскрытого острова: по высоте выреза, но не ниже кнопок

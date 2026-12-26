@@ -7,23 +7,33 @@ struct FadingScrollView<Content: View>: View {
     var scrollTo: String? = nil
     @ViewBuilder let content: () -> Content
     @State private var moreBelow = false
-    @State private var hover = false
+    @State private var moreAbove = false
 
     var body: some View {
         GeometryReader { outer in
             ScrollViewReader { proxy in
                 ScrollView(showsIndicators: false) {
-                    VStack(spacing: 0) {
-                        content()
-                        Color.clear.frame(height: 0).id("end")
+                    IslandGlassControls {
+                        VStack(spacing: 0) {
+                            content()
+                            .environment(\.islandViewportHeight, outer.size.height)
+                            .padding(.horizontal, 3)
+                            .padding(.top, 3)
+                            .padding(.bottom, 12)
+                            Color.clear.frame(height: 0).id("end")
+                        }
                     }
                     // где кончается содержимое — читаем изнутри: на macOS настройки (preference)
                     // из ScrollView наружу не доходят
                     .background(GeometryReader { g in
-                        let bottom = g.frame(in: .named("fadingScroll")).maxY
+                        let frame = g.frame(in: .named("fadingScroll"))
                         Color.clear
-                            .onAppear { update(bottom, visible: outer.size.height) }
-                            .onChange(of: bottom) { update($0, visible: outer.size.height) }
+                            .onAppear {
+                                update(frame.maxY, visible: outer.size.height)
+                                moreAbove = frame.minY < -2
+                            }
+                            .onChange(of: frame.maxY) { update($0, visible: outer.size.height) }
+                            .onChange(of: frame.minY < -2) { moreAbove = $0 }
                     })
                 }
                 .coordinateSpace(name: "fadingScroll")
@@ -38,28 +48,34 @@ struct FadingScrollView<Content: View>: View {
                 }
                 // прокрутка только вверх-вниз: вбок страница не уезжает и не пружинит
                 .modifier(NoHorizontalBounce())
-                // низ растворяется чёрным поверх (остров чёрный): маска заставляла бы перерисовывать
-                // всё содержимое отдельным проходом при каждой подсветке под курсором
-                .overlay(alignment: .bottom) {
-                    LinearGradient(colors: [.black.opacity(0), .black], startPoint: .top, endPoint: .bottom)
-                        .frame(height: 36)
-                        .opacity(moreBelow ? 1 : 0)
-                        .allowsHitTesting(false)
+                // Fade only the scrolling area, never the footer control. This
+                // removes the hard cut through the last partially visible card.
+                .mask {
+                    VStack(spacing: 0) {
+                        LinearGradient(colors: [moreAbove ? .clear : .white, .white],
+                                       startPoint: .top, endPoint: .bottom)
+                            .frame(height: 14)
+                        Color.white
+                        LinearGradient(colors: [.white, moreBelow ? .clear : .white],
+                                       startPoint: .top, endPoint: .bottom)
+                            .frame(height: 28)
+                    }
                 }
-                .overlay(alignment: .bottom) {
+                .safeAreaInset(edge: .bottom, spacing: 6) {
                     if moreBelow {
                         Button {
                             withAnimation(.easeInOut(duration: 0.35)) { proxy.scrollTo("end", anchor: .bottom) }
                         } label: {
                             Image(systemName: "chevron.down")
                                 .font(.system(size: 10, weight: .bold))
-                                .foregroundStyle(Color.white.opacity(hover ? 0.9 : 0.6))
+                                .foregroundStyle(Color.primary)
                                 .frame(width: 34, height: 18)
-                                .background(Capsule().fill(Color(white: hover ? 0.24 : 0.17)))
                                 .contentShape(Capsule())
                         }
-                        .buttonStyle(.plain)
-                        .onHover { hover = $0 }
+                        .islandButton()
+                        .controlSize(.small)
+                        .frame(maxWidth: .infinity)
+                        .padding(.bottom, 4)
                         .help(L("Ниже есть ещё"))
                         .accessibilityLabel(L("Прокрутить вниз"))
                         .transition(.opacity)

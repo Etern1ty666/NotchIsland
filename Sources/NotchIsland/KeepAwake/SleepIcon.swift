@@ -27,25 +27,25 @@ struct SleepIcon: View {
     }
 }
 
-/// Круглая кнопка «не засыпать» с подсветкой при наведении; пока режим включён — оранжевая
+/// Кнопка «не засыпать» с подсветкой при наведении; активный режим выделен заливкой
 struct SleepButton: View {
     let slashed: Bool
     let help: String
     let action: () -> Void
-    @State private var hover = false
-
     var body: some View {
-        // подложка — белый поверх чёрного острова; тот же цвет нужен значку для «прорези»
-        let bg = Color(white: hover ? 0.16 : 0.08)
         Button(action: action) {
-            SleepIcon(slashed: slashed, background: bg)
-                .foregroundStyle(slashed ? Theme.awake : Color.white.opacity(hover ? 0.95 : 0.7))
-                .frame(width: 26, height: 26)
-                .background(Circle().fill(bg))
-                .contentShape(Circle())
+            HStack(spacing: 6) {
+                SleepIcon(slashed: slashed, size: 14)
+                Text(L("Не спать")).font(.system(size: 13, weight: .medium))
+            }
+            .frame(maxWidth: .infinity)
+            .foregroundStyle(Theme.awake)
         }
-        .buttonStyle(.plain)
-        .onHover { hover = $0 }
+        .islandButton(prominent: slashed, tint: Theme.awake)
+        .background(Theme.awake.opacity(slashed ? 0 : 0.1), in: Capsule())
+        .tint(Theme.awake)
+        .accessibilityAddTraits(slashed ? .isSelected : [])
+        .controlSize(.regular)
         .help(help)
         .accessibilityLabel(help)
     }
